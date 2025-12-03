@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Student Randomizer — Single File</title>
+<style>
+  :root{--bg:#0f1724;--card:#0b1220;--muted:#9aa6b2;--accent:#60a5fa;--glass: rgba(255,255,255,0.03)}
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;margin:0;background:linear-gradient(180deg,#071026 0%, #031028 100%);color:#e6eef6;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+  .wrap{width:100%;max-width:920px}
+  header{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+  h1{font-size:20px;margin:0}
+  .grid{display:grid;grid-template-columns:1fr 360px;gap:18px}
+  .card{background:var(--card);padding:16px;border-radius:12px;box-shadow:0 6px 20px rgba(2,6,23,0.6)}
+  textarea{width:100%;height:120px;border-radius:8px;padding:10px;border:1px solid rgba(255,255,255,0.04);background:var(--glass);color:inherit;resize:vertical}
+  input[type="text"], input[type="number"], select{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+  .row{display:flex;gap:8px}
+  button{cursor:pointer;border:0;padding:8px 10px;border-radius:8px;background:linear-gradient(180deg,#183b6a,#0f2240);color:white}
+  button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.04)}
+  .students-list{max-height:360px;overflow:auto;margin-top:10px;padding-right:6px}
+  ul{list-style:none;padding:0;margin:0}
+  li{display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-radius:8px;margin-bottom:6px;background:linear-gradient(90deg, rgba(255,255,255,0.02), transparent)}
+  .small{font-size:13px;color:var(--muted)}
+  .pill{font-size:13px;padding:6px 8px;border-radius:999px;background:rgba(255,255,255,0.03);color:var(--muted)}
+  .selected{margin-top:12px;padding:10px;border-radius:10px;background:linear-gradient(90deg,#26374a,#122231);display:flex;align-items:center;gap:12px}
+  .groups{margin-top:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
+  .group{padding:8px;border-radius:8px;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent)}
+  .controls{display:flex;gap:8px;flex-wrap:wrap}
+  .muted{color:var(--muted)}
+  footer{margin-top:14px;color:var(--muted);font-size:13px;text-align:center}
+  @media (max-width:860px){ .grid{grid-template-columns:1fr} .card{padding:12px} }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden><path d="M12 2v20M2 12h20" stroke="#60a5fa" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <div>
+        <h1>Student Randomizer</h1>
+        <div class="small muted">Add names, shuffle, split into groups, or pick a student</div>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- Left column: input + list -->
+      <div class="card">
+        <div style="display:flex;gap:8px;margin-bottom:10px">
+          <input id="nameInput" type="text" placeholder="Type a student's name and press Add" />
+          <button id="addBtn">Add</button>
+          <button id="pasteLines" class="ghost" title="Paste multiple names (one per line)">Paste</button>
+        </div>
+
+        <div style="margin-bottom:10px">
+          <label class="small muted">Or paste multiple names (one per line):</label>
+          <textarea id="bulkInput" placeholder="Alice\nBob\nCharlie"></textarea>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button id="addBulk">Add All</button>
+            <button id="clearAll" class="ghost">Clear All</button>
+            <button id="shuffleBtn" class="ghost">Randomise Order</button>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
+          <div class="small muted">Students</div>
+          <div class="small muted"><span id="count">0</span> total</div>
+        </div>
+
+        <div class="students-list" id="studentsList" aria-live="polite">
+          <ul id="listUL"></ul>
+        </div>
+
+        <div style="margin-top:10px;display:flex;gap:8px">
+          <button id="pickOne" title="Pick a random student">Pick One</button>
+          <button id="copyList" class="ghost">Copy List</button>
+          <button id="exportCSV" class="ghost">Export CSV</button>
+        </div>
+
+        <div id="pickedArea"></div>
+      </div>
+
+      <!-- Right column: grouping controls + groups -->
+      <div class="card">
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;gap:8px;align-items:center">
+            <label class="small muted" style="min-width:120px">Group mode</label>
+            <select id="modeSelect">
+              <option value="size">Group size (people per group)</option>
+              <option value="count">Number of groups</option>
+            </select>
+          </div>
+
+          <div style="display:flex;gap:8px;align-items:center">
+            <label class="small muted" style="min-width:120px">Value</label>
+            <input id="modeValue" type="number" min="1" value="3" />
+            <div style="flex:1" class="small muted">When grouping, leftover students will be distributed one-by-one to groups (keeps groups balanced).</div>
+          </div>
+
+          <div style="display:flex;gap:8px">
+            <button id="makeGroups">Create Groups</button>
+            <button id="clearGroups" class="ghost">Clear Groups</button>
+            <button id="randomAndGroup" class="ghost">Shuffle & Group</button>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px">
+            <div class="small muted">Groups</div>
+            <div class="small muted"><span id="groupCount">0</span> groups</div>
+          </div>
+
+          <div id="groupsArea" class="groups" aria-live="polite"></div>
+
+          <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">
+            <button id="copyGroups" class="ghost">Copy Groups</button>
+            <button id="downloadGroups" class="ghost">Download Groups (.txt)</button>
+            <button id="autoFillExample" class="ghost">Add Sample Names</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <footer class="muted">Built for quick classroom use — single file. ©</footer>
+  </div>
+
+<script>
+  // === Utilities ===
+  function $(id){ return document.getElementById(id) }
+  function createEl(tag, attrs = {}, text = '') {
+    const e = document.createElement(tag)
+    for (const k in attrs) e.setAttribute(k, attrs[k])
+    if (text) e.textContent = text
+    return e
+  }
+
+  // Fisher-Yates shuffle for correctness
+  function shuffle(array) {
+    const a = array.slice()
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[a[i], a[j]] = [a[j], a[i]]
+    }
+    return a
+  }
+
+  // === State ===
+  let students = []
+  let groups = []
+
+  // === DOM refs ===
+  const nameInput = $('nameInput')
+  const addBtn = $('addBtn')
+  const bulkInput = $('bulkInput')
+  const addBulk = $('addBulk')
+  const clearAll = $('clearAll')
+  const listUL = $('listUL')
+  const countSpan = $('count')
+  const shuffleBtn = $('shuffleBtn')
+  const pickOneBtn = $('pickOne')
+  const pickedArea = $('pickedArea')
+  const copyListBtn = $('copyList')
+  const exportCSVBtn = $('exportCSV')
+  const makeGroupsBtn = $('makeGroups')
+  const groupsArea = $('groupsArea')
+  const modeSelect = $('modeSelect')
+  const modeValue = $('modeValue')
+  const groupCountSpan = $('groupCount')
+  const clearGroupsBtn = $('clearGroups')
+  const randomAndGroupBtn = $('randomAndGroup')
+  const copyGroupsBtn = $('copyGroups')
+  const downloadGroupsBtn = $('downloadGroups')
+  const autoFillExampleBtn = $('autoFillExample')
+  const pasteLinesBtn = $('pasteLines')
+
+  // === Rendering ===
+  function renderList() {
+    listUL.innerHTML = ''
+    students.forEach((s, idx) => {
+      const li = createEl('li')
+      const left = createEl('div', {}, s)
+      const right = createEl('div')
+      right.style.display = 'flex'
+      right.style.gap = '8px'
+      const remove = createEl('button', { type: 'button' }, 'Remove')
+      remove.className = 'ghost'
+      remove.onclick = () => {
+        students.splice(idx, 1)
+        groups = []
+        renderAll()
+      }
+      const up = createEl('button', { type: 'button', title: 'Move up' }, '↑')
+      up.className = 'pill'
+      up.onclick = () => {
+        if (idx > 0) {
+          [students[idx-1], students[idx]] = [students[idx], students[idx-1]]
+          renderAll()
+        }
+      }
+      const down = createEl('button', { type: 'button', title: 'Move down' }, '↓')
+      down.className = 'pill'
+      down.onclick = () => {
+        if (idx < students.length - 1) {
+          [students[idx+1], students[idx]] = [students[idx], students[idx+1]]
+          renderAll()
+        }
+      }
+      right.appendChild(up)
+      right.appendChild(down)
+      right.appendChild(remove)
+      li.appendChild(left)
+      li.appendChild(right)
+      listUL.appendChild(li)
+    })
+    countSpan.textContent = students.length
+  }
+
+  function renderGroups() {
+    groupsArea.innerHTML = ''
+    groups.forEach((g, i) => {
+      const d = createEl('div', { class: 'group' })
+      const title = createEl('div', { class: 'small' }, 'Group ' + (i+1) + ' — ' + (g.length) + ' student' + (g.length>1? 's':''))
+      title.style.marginBottom = '6px'
+      const ul = createEl('ul')
+      g.forEach(name => {
+        const li = createEl('li', {}, name)
+        li.style.listStyle = 'none'
+        li.style.background = 'transparent'
+        li.style.padding = '4px 0'
+        ul.appendChild(li)
+      })
+      d.appendChild(title)
+      d.appendChild(ul)
+      groupsArea.appendChild(d)
+    })
+    groupCountSpan.textContent = groups.length
+  }
+
+  function renderPicked(name) {
+    if (!name) {
+      pickedArea.innerHTML = ''
+      return
+    }
+    pickedArea.innerHTML = ''
+    const box = createEl('div', { class: 'selected' })
+    const txt = createEl('div')
+    txt.innerHTML = '<div class="small muted">Selected student</div><div style="font-weight:600;font-size:18px;margin-top:4px">' + name + '</div>'
+    const replay = createEl('button', {}, 'Pick again')
+    replay.onclick = pickOne
+    box.appendChild(txt)
+    box.appendChild(replay)
+    pickedArea.appendChild(box)
+  }
+
+  function renderAll() {
+    renderList()
+    renderGroups()
+  }
+
+  // === Actions ===
+  addBtn.onclick = () => {
+    const v = nameInput.value.trim()
+    if (!v) return
+    students.push(v)
+    nameInput.value = ''
+    groups = []
+    renderAll()
+  }
+
+  nameInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') addBtn.click()
+  })
+
+  addBulk.onclick = () => {
+    const lines = bulkInput.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
+    if (!lines.length) return
+    students = students.concat(lines)
+    bulkInput.value = ''
+    groups = []
+    renderAll()
+  }
+
+  pasteLinesBtn.onclick = async () => {
+    try {
+      const text = await navigator.clipboard.readText()
+      if (!text) return alert('Clipboard empty or inaccessible')
+      bulkInput.value = text
+    } catch (e) {
+      alert('Unable to read clipboard. Paste manually into the textarea.')
+    }
+  }
+
+  clearAll.onclick = () => {
+    if (!confirm('Clear all students?')) return
+    students = []
+    groups = []
+    renderAll()
+  }
+
+  shuffleBtn.onclick = () => {
+    students = shuffle(students)
+    groups = []
+    renderAll()
+  }
+
+  pickOneBtn.onclick = pickOne
+
+  function pickOne() {
+    if (students.length === 0) { alert('No students available') ; return }
+    const chosen = students[Math.floor(Math.random() * students.length)]
+    renderPicked(chosen)
+  }
+
+  copyListBtn.onclick = async () => {
+    if (students.length === 0) return alert('No students to copy')
+    const text = students.join('\n')
+    try {
+      await navigator.clipboard.writeText(text)
+      alert('List copied to clipboard')
+    } catch {
+      prompt('Copy the list below:', text)
+    }
+  }
+
+  exportCSVBtn.onclick = () => {
+    if (students.length === 0) return alert('No students to export')
+    const csv = students.map(s => '"' + s.replace(/"/g,'""') + '"').join('\n')
+    const blob = new Blob([csv], {type:'text/csv'})
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'students.csv'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  makeGroupsBtn.onclick = () => {
+    if (students.length === 0) return alert('No students to group')
+    const mode = modeSelect.value
+    const val = Math.max(1, parseInt(modeValue.value) || 1)
+    if (mode === 'size') {
+      groups = groupBySize(students, val)
+    } else {
+      groups = groupByCount(students, val)
+    }
+    renderAll()
+  }
+
+  randomAndGroupBtn.onclick = () => {
+    students = shuffle(students)
+    makeGroupsBtn.click()
+  }
+
+  clearGroupsBtn.onclick = () => {
+    groups = []
+    renderGroups()
+  }
+
+  copyGroupsBtn.onclick = async () => {
+    if (groups.length === 0) return alert('No groups to copy')
+    const text = groups.map((g,i) => 'Group ' + (i+1) + ': ' + g.join(', ')).join('\n')
+    try {
+      await navigator.clipboard.writeText(text)
+      alert('Groups copied to clipboard')
+    } catch {
+      prompt('Copy groups:', text)
+    }
+  }
+
+  downloadGroupsBtn.onclick = () => {
+    if (groups.length === 0) return alert('No groups to download')
+    const text = groups.map((g,i) => 'Group ' + (i+1) + ': ' + g.join(', ')).join('\n\n')
+    const blob = new Blob([text], {type:'text/plain'})
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'groups.txt'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  autoFillExampleBtn.onclick = () => {
+    const sample = ['Alice','Bob','Charlie','Diane','Ethan','Fatima','George','Hana','Ivan','Julia','Kevin','Lina']
+    students = students.concat(sample.filter(s => !students.includes(s)))
+    renderAll()
+  }
+
+  // === Grouping algorithms ===
+  function groupBySize(list, size) {
+    if (size <= 0) size = 1
+    const shuffled = shuffle(list)
+    const base = []
+    for (let i = 0; i < shuffled.length; i += size) {
+      base.push(shuffled.slice(i, i + size))
+    }
+    // If last group smaller than others, distribute its members across groups to balance
+    if (base.length > 1) {
+      const maxLen = Math.max(...base.map(g => g.length))
+      const minLen = Math.min(...base.map(g => g.length))
+      if (maxLen - minLen > 1) {
+        // flatten and re-distribute evenly
+        return distributeEven(shuffled, Math.ceil(shuffled.length / size))
+      }
+    }
+    return base
+  }
+
+  function groupByCount(list, count) {
+    count = Math.max(1, Math.min(count, list.length))
+    const shuffled = shuffle(list)
+    return distributeEven(shuffled, count)
+  }
+
+  // distributeEven(list, nGroups) -> array of groups balanced as possible
+  function distributeEven(list, n) {
+    const groups = Array.from({length:n}, ()=>[])
+    for (let i=0;i<list.length;i++){
+      groups[i % n].push(list[i])
+    }
+    // if trailing empty groups (when n > list.length) remove them
+    return groups.filter(g => g.length > 0)
+  }
+
+  // init
+  renderAll()
+</script>
+</body>
+</html>
